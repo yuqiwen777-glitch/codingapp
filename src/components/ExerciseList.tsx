@@ -33,9 +33,9 @@ export function ExerciseList({ language, onBack, onSelectExercise }: ExerciseLis
       </div>
 
       <div className="grid gap-4">
-        {language.exercises.map((exercise, index) => {
-          const isLocked = index > 2; // 模拟锁定状态
-          const isCompleted = Math.random() > 0.7 && !isLocked;
+        {language.exercises.map((exercise) => {
+          const isLocked = false;
+          const isCompleted = Boolean(localStorage.getItem('lab:'+exercise.id+':pass'));
           const difficulty = difficultyLabels[exercise.difficulty];
 
           return (
@@ -96,3 +96,5 @@ export function ExerciseList({ language, onBack, onSelectExercise }: ExerciseLis
     </div>
   );
 }
+
+

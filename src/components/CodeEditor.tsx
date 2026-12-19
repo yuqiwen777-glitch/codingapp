@@ -1,222 +1,174 @@
-import { useState } from 'react';
-import Editor from '@monaco-editor/react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Play, RotateCcw, Lightbulb, CheckCircle } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import type { Exercise } from '@/data/exercises';
-
-interface CodeEditorProps {
-  exercise: Exercise;
-  language: string;
-  onBack: () => void;
-}
-
-export function CodeEditor({ exercise, language, onBack }: CodeEditorProps) {
-  const [code, setCode] = useState(exercise.starterCode);
-  const [output, setOutput] = useState('');
-  const [isRunning, setIsRunning] = useState(false);
-  const [showHint, setShowHint] = useState(false);
-  const [showSolution, setShowSolution] = useState(false);
-  const [currentHintIndex, setCurrentHintIndex] = useState(0);
-
-  const handleRun = () => {
-    setIsRunning(true);
-    setOutput('');
-    
-    // 模拟代码执行
-    setTimeout(() => {
-      setIsRunning(false);
-      
-      // 简单的模拟输出
-      if (code.includes('print') || code.includes('printf') || code.includes('cout') || code.includes('System.out')) {
-        if (code === exercise.solution || code.trim() === exercise.solution.trim()) {
-          setOutput('✅ 运行成功！\n\n输出结果:\n' + getExpectedOutput());
-        } else {
-          setOutput('📝 代码已运行\n\n注意：你的代码可能与预期答案不同，请继续尝试！\n\n提示：点击查看提示获取帮助');
-        }
-      } else {
-        setOutput('⚠️ 请添加输出语句来查看结果');
-      }
-    }, 1000);
-  };
-
-  const getExpectedOutput = () => {
-    if (exercise.testCases && exercise.testCases.length > 0) {
-      return exercise.testCases[0].output;
-    }
-    return 'Hello, World!';
-  };
-
-  const handleReset = () => {
-    setCode(exercise.starterCode);
-    setOutput('');
-    setShowSolution(false);
-  };
-
-  const getLanguageMode = (lang: string) => {
-    const modeMap: Record<string, string> = {
-      'python': 'python',
-      'c': 'c',
-      'cpp': 'cpp',
-      'java': 'java',
-      'sql': 'sql'
+import { useEffect, useRef, useState } from "react";
+import { execute } from "./runner";
+import type { Exercise } from "@/data/exercises";
+import { Button } from "@/components/ui/button";
+type Props = { exercise: Exercise; language: string; onBack: () => void };
+export function CodeEditor({ exercise: e, language, onBack }: Props) {
+  const key = "lab:" + e.id;
+  const [code, setCode] = useState(
+    () => localStorage.getItem(key) ?? e.starterCode,
+  );
+  const [output, show] = useState("");
+  const [busy, setBusy] = useState(false);
+  const stop = useRef(() => {});
+  useEffect(() => () => stop.current(), []);
+  const online = ["python", "sql"].includes(language);
+  const extension = language === "python" ? "py" : language;
+  async function run() {
+    setBusy(true);
+    show("正在加载浏览器运行环境并逐项测试…");
+    const extra: Record<string, string[][]> = {
+      "py-2": [
+        ["-1, 1", "0"],
+        ["0, -3", "-3"],
+      ],
+      "py-3": [
+        ["0", "偶数"],
+        ["-3", "奇数"],
+      ],
+      "py-4": [
+        ["0", "1"],
+        ["1", "1"],
+      ],
+      "py-5": [
+        ["0", "0"],
+        ["1", "1"],
+      ],
     };
-    return modeMap[lang] || 'plaintext';
-  };
-
-  const difficultyLabels = {
-    easy: { text: '简单', color: 'bg-green-100 text-green-700' },
-    medium: { text: '中等', color: 'bg-yellow-100 text-yellow-700' },
-    hard: { text: '困难', color: 'bg-red-100 text-red-700' }
-  };
-
+    const cases = [
+      ...(e.testCases ?? []),
+      ...(extra[e.id] || []).map(([input, output]) => ({ input, output })),
+    ];
+    const task = execute({ id: e.id, code, solution: e.solution, cases });
+    stop.current = task.cancel;
+    try {
+      const results = await task.promise;
+      const count = results.filter((x) => x.actual === x.expected).length;
+      if (count === results.length) localStorage.setItem(key + ":pass", "1");
+      show(
+        "通过 " +
+          count +
+          " / " +
+          results.length +
+          "\n\n" +
+          results
+            .map((x) =>
+              [
+                x.actual === x.expected ? "✓" : "×",
+                x.input || "标准输出",
+                "\n期望 " + x.expected,
+                "\n实际 " + x.actual,
+              ].join(" "),
+            )
+            .join("\n\n"),
+      );
+    } catch (err) {
+      show(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function edit(v: string) {
+    setCode(v);
+    localStorage.setItem(key, v);
+    show("");
+  }
+  function download() {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([code]));
+    a.download = "Main." + extension;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   return (
-    <div className="container mx-auto px-4 py-6 h-[calc(100vh-80px)]">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
-        {/* 左侧：题目描述 */}
-        <div className="flex flex-col gap-4 overflow-auto">
-          <div className="flex items-center justify-between">
-            <Button variant="outline" size="sm" onClick={onBack}>
-              ← 返回题目列表
+    <main className="max-w-6xl mx-auto p-5">
+      <Button variant="outline" onClick={onBack}>
+        ← {language} 题库
+      </Button>
+      <div className="grid lg:grid-cols-5 gap-6 mt-5">
+        <section className="lg:col-span-2 space-y-5">
+          <h1 className="text-3xl font-bold">{e.title}</h1>
+          <p>{e.description}</p>
+          {language === "sql" && (
+            <p>
+              employees(name TEXT, salary INTEGER, department TEXT) ·
+              SQLite，在两份独立数据上校验。排序题要求行序，其余按行多重集比较。
+            </p>
+          )}
+          {e.testCases?.map((t) => (
+            <pre key={t.input} className="bg-violet-50 p-3 rounded-lg">
+              {t.input || "stdout"} → {t.output}
+            </pre>
+          ))}
+          <details>
+            <summary>逐步提示</summary>
+            {e.hints.map((h) => (
+              <p key={h}>{h}</p>
+            ))}
+          </details>
+          <details>
+            <summary>参考解法</summary>
+            <pre className="whitespace-pre-wrap">{e.solution}</pre>
+          </details>
+          <p className="text-sm text-gray-600">
+            {online
+              ? "仅运行自己信任的代码。首次运行需下载 WebAssembly，限时 45 秒。函数题请保留函数名，系统直接调用函数。"
+              : "本题请下载源码，使用本地编译器运行。调整程序中的示例参数后逐一核对输出。"}
+          </p>
+        </section>
+        <section className="lg:col-span-3 space-y-4">
+          <textarea
+            aria-label="源代码"
+            className="rounded-xl bg-slate-950 text-teal-100 font-mono text-sm p-5 w-full min-h-72"
+            spellCheck={false}
+            value={code}
+            disabled={busy}
+            onChange={(x) => edit(x.target.value)}
+            onKeyDown={(x) => {
+              if (x.key === "Tab") {
+                x.preventDefault();
+                const t = x.currentTarget,
+                  i = t.selectionStart;
+                edit(code.slice(0, i) + "    " + code.slice(t.selectionEnd));
+                requestAnimationFrame(() => t.setSelectionRange(i + 4, i + 4));
+              }
+            }}
+          />
+          <div className="flex flex-wrap gap-2">
+            {online ? (
+              <Button onClick={() => (busy ? stop.current() : run())}>
+                {busy ? "停止" : "运行测试"}
+              </Button>
+            ) : (
+              <code>
+                {
+                  {
+                    c: "gcc Main.c -o main",
+                    cpp: "g++ Main.cpp -o main",
+                    java: "javac Main.java && java Main",
+                  }[language]
+                }
+              </code>
+            )}
+            <Button variant="outline" onClick={download}>
+              下载源码
             </Button>
-            <Badge variant="secondary" className={difficultyLabels[exercise.difficulty].color}>
-              {difficultyLabels[exercise.difficulty].text}
-            </Badge>
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => confirm("恢复初始代码？") && edit(e.starterCode)}
+            >
+              重置
+            </Button>
           </div>
-
-          <Card>
-            <CardContent className="p-6">
-              <h2 className="text-2xl font-bold mb-4">{exercise.title}</h2>
-              <p className="text-gray-700 mb-6">{exercise.description}</p>
-              
-              {exercise.testCases && exercise.testCases.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="font-semibold mb-2 text-gray-900">示例：</h3>
-                  <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-                    {exercise.testCases.map((testCase, idx) => (
-                      <div key={idx}>
-                        <div className="text-sm">
-                          <span className="text-gray-500">输入：</span>
-                          <code className="bg-gray-200 px-2 py-0.5 rounded">{testCase.input || '无'}</code>
-                        </div>
-                        <div className="text-sm">
-                          <span className="text-gray-500">输出：</span>
-                          <code className="bg-gray-200 px-2 py-0.5 rounded">{testCase.output}</code>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex gap-2">
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => setShowHint(!showHint)}
-                >
-                  <Lightbulb className="w-4 h-4 mr-1" />
-                  提示
-                </Button>
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => setShowSolution(!showSolution)}
-                >
-                  <CheckCircle className="w-4 h-4 mr-1" />
-                  {showSolution ? '隐藏答案' : '查看答案'}
-                </Button>
-              </div>
-
-              {showHint && (
-                <div className="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                  <p className="text-sm text-yellow-800">
-                    💡 提示 {currentHintIndex + 1}/{exercise.hints.length}：
-                    {exercise.hints[currentHintIndex]}
-                  </p>
-                  {exercise.hints.length > 1 && currentHintIndex < exercise.hints.length - 1 && (
-                    <Button 
-                      variant="link" 
-                      size="sm" 
-                      className="mt-2 p-0"
-                      onClick={() => setCurrentHintIndex(currentHintIndex + 1)}
-                    >
-                      下一个提示 →
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {showSolution && (
-                <div className="mt-4 bg-green-50 border border-green-200 rounded-lg p-4">
-                  <p className="text-sm font-medium text-green-800 mb-2">参考答案：</p>
-                  <pre className="text-sm bg-green-100 p-3 rounded overflow-auto">
-                    <code>{exercise.solution}</code>
-                  </pre>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 右侧：代码编辑器 */}
-        <div className="flex flex-col gap-4">
-          <Card className="flex-1 flex flex-col overflow-hidden">
-            <div className="bg-gray-900 text-white px-4 py-2 flex items-center justify-between">
-              <span className="text-sm font-medium">代码编辑器</span>
-              <div className="flex gap-2">
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={handleReset}
-                  className="text-gray-400 hover:text-white"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-            <div className="flex-1">
-              <Editor
-                height="100%"
-                language={getLanguageMode(language)}
-                value={code}
-                onChange={(value) => setCode(value || '')}
-                theme="vs-dark"
-                options={{
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  lineNumbers: 'on',
-                  roundedSelection: false,
-                  scrollBeyondLastLine: false,
-                  automaticLayout: true,
-                  tabSize: 4,
-                  insertSpaces: true,
-                }}
-              />
-            </div>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-medium text-gray-700">运行结果</span>
-                <Button 
-                  onClick={handleRun} 
-                  disabled={isRunning}
-                  className="bg-green-500 hover:bg-green-600 text-white"
-                >
-                  <Play className="w-4 h-4 mr-1" />
-                  {isRunning ? '运行中...' : '运行代码'}
-                </Button>
-              </div>
-              <div className="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-lg min-h-[100px] whitespace-pre-wrap">
-                {output || '> 点击"运行代码"查看结果...'}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+          <pre
+            className="bg-white border rounded-xl p-4 whitespace-pre-wrap break-all"
+            aria-live="polite"
+          >
+            {output || "草稿自动保存在本机"}
+          </pre>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

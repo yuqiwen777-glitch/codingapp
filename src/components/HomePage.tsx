@@ -41,7 +41,7 @@ export function HomePage({ onSelectLanguage }: HomePageProps) {
                   <Target className="w-5 h-5 text-violet-600" />
                 </div>
                 <div className="text-left">
-                  <p className="text-2xl font-bold text-gray-900">{totalExercises}+</p>
+                  <p className="text-2xl font-bold text-gray-900">{totalExercises}</p>
                   <p className="text-sm text-gray-500">精选题目</p>
                 </div>
               </div>
@@ -96,7 +96,7 @@ export function HomePage({ onSelectLanguage }: HomePageProps) {
       <section className="py-16 px-4 bg-white">
         <div className="container mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">为什么选择我们？</h2>
+            <h2 className="text-3xl font-bold text-gray-900 mb-4">练习方式</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -105,7 +105,7 @@ export function HomePage({ onSelectLanguage }: HomePageProps) {
                 <Zap className="w-8 h-8 text-violet-600" />
               </div>
               <h3 className="text-xl font-semibold mb-2">即时反馈</h3>
-              <p className="text-gray-600">在线编写代码，立即看到运行结果，快速验证你的答案</p>
+              <p className="text-gray-600">Python 与 SQL 在浏览器执行，C、C++ 和 Java 导出到本机编译</p>
             </div>
 
             <div className="text-center p-6">
@@ -121,7 +121,7 @@ export function HomePage({ onSelectLanguage }: HomePageProps) {
                 <Star className="w-8 h-8 text-pink-600" />
               </div>
               <h3 className="text-xl font-semibold mb-2">完全免费</h3>
-              <p className="text-gray-600">所有练习题和教程完全免费开放，让学习没有门槛</p>
+              <p className="text-gray-600">18 道练习全部开放，草稿保存在本机</p>
             </div>
           </div>
         </div>
@@ -148,9 +148,10 @@ export function HomePage({ onSelectLanguage }: HomePageProps) {
       {/* Footer */}
       <footer className="py-8 px-4 border-t">
         <div className="container mx-auto text-center text-gray-500">
-          <p>© 2024 编程训练营 - 让编程学习变得简单有趣</p>
+          <p>© 编程训练营 - 让编程学习变得简单有趣</p>
         </div>
       </footer>
     </div>
   );
 }
+
